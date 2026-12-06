@@ -20,13 +20,15 @@ author: 羅東國小資訊組長
 | 角色 | 對應 skill | 負責什麼 |
 |---|---|---|
 | 🖋️ AI 編劇師 | `mv-01-lyric-songwriting`（歌詞曲風）、`mv-13-microfilm-script`（微電影劇本） | 故事、歌詞、台詞、聲畫對位 |
-| 🎬 AI 導演師 | `mv-04-nine-grid-storyboard`（九宮格分鏡）、`mv-08-drone-shot-generation`（空拍運鏡）、`mv-09-google-flow-microfilm`（首尾幀微電影）、`mv-11-timeline-storyboard`（時間軸分鏡表） | 分鏡、運鏡、場面調度、節奏 |
-| 🎨 AI 美術師 | `mv-02-character-design`（主角造型）、`mv-03-image-prompt-generation`／`mv-03-scene-prompt-generation`（影像提示詞）、`mv-07-qversion-illustration`（Q 版插圖）、`mv-10-cinematic-lighting-reference`（打光參考） | 視覺風格、角色設計、打光 |
-| 🖼️ AI 影像師 | `mv-05-crop-and-upscale`（放大提質）、`mv-06-video-prompt-generation`（影片提示詞）、`mv-12-shots-generator`（分鏡批次生圖）、影片分流 🅰🅱🅲🅳 | 把提示詞變成實際圖片／影片 |
+| 🎬 AI 導演師 | `mv-04-nine-grid-storyboard`（選用：試機位探索）、`mv-08-drone-shot-generation`（空拍運鏡）、`mv-09-google-flow-microfilm`（首尾幀微電影）、`mv-11-timeline-storyboard`（時間軸分鏡表） | 分鏡、運鏡、場面調度、節奏 |
+| 🎨 AI 美術師 | `mv-02-character-design`（主角造型）、`mv-03-image-prompt-generation`（影像提示詞）、`mv-03-scene-prompt-generation`（場景提示詞）、`mv-07-qversion-illustration`（Q 版插圖）、`mv-10-cinematic-lighting-reference`（打光參考） | 視覺風格、角色設計、打光 |
+| 🖼️ AI 影像師 | `mv-05-crop-and-upscale`（放大提質）、`mv-06-video-prompt-generation`（影片提示詞）、`mv-12-shots-generator`（分鏡批次生圖） | 把提示詞變成實際圖片／影片（生影片本身照 `docs/影片分流策略.md` 四條路線 🅰🅱🅲🅳 走） |
 | 🔊 AI 聲音師 | `mv-14-microfilm-audio`（微電影聲音設計與混音） | 口白 TTS、CC0 環境音、三軌混音 |
-| ✂️ AI 後製師 | `mv-production-packaging`（組裝收尾）、`mv-subtitle-scene-sync`（字幕場景對時）、`片頭片尾` skill | 組裝、字幕對時、片頭片尾、打包 |
-| 🔍 AI 品管師 | 既有三方共審（`15_ai共筆工作流/cowrite.py`）＋ `review_mv.py` ＋抽幀停損點 | 劇本／提示詞審到「無意見」、技術自動檢查、三家親眼抽幀 |
-| 🎯 AI 製片指揮師 | `MV_WORKFLOW_GUIDE` | 決定整體路線（場景 A~E）、串接各角色、決定下一步 |
+| ✂️ AI 後製師 | `mv-production-packaging`（組裝收尾）、`mv-subtitle-scene-sync`（字幕場景對時）、`youtube-publisher`（上傳）、全域 `片頭片尾` skill（不在本專案 `.claude/skills` 清單裡，是 `~/.claude/skills` 的全域 skill） | 組裝、字幕對時、片頭片尾、打包、上傳 |
+| 🔍 AI 品管師 | 既有三方共審（`15_ai共筆工作流/cowrite.py`）＋ `review_mv.py` ＋抽幀停損點，收尾那段同時也是 `mv-production-packaging` 的第 3、4 步 | 劇本／提示詞審到「無意見」、技術自動檢查、三家親眼抽幀 |
+| 🎯 AI 製片指揮師 | `MV_WORKFLOW_GUIDE`（全流程正本）、`ai-production-studio`（本支：角色路由） | 決定整體路線（場景 A~E）、串接各角色、決定下一步 |
+
+目錄裡的 `media-generation` 不對應任何角色：MV 生影片一律走分流四條路線，不要拿它繞過。
 
 ## 怎麼用
 
@@ -39,26 +41,27 @@ author: 羅東國小資訊組長
 課程框架講的 Engineering Loop，對應到現有流程就是：
 
 1. **執行**：各角色產出劇本／提示詞／素材。
-2. **檢查**：先走三方共審（Claude／Codex／Gemini 交叉審查文字），技術面再跑 `review_mv.py` 自動檢查（黑畫面、響度、切點對拍等）。
-3. **修正**：任何一方有意見就回該角色重做，直到共審「無意見」。
-4. **⛔ 停損點**：三家（Claude／Codex／Antigravity）各自親眼打開 `review/` 的抽幀圖確認，都說 OK 才算過——這一步共審看不到圖，所以不能省。
+2. **檢查**：生成之前，每一步的指令與提示詞先走三方共審（Claude／Codex／Gemini 交叉審查文字）；影片搬回後，先跑 `collect_videos.py --check` 確認每鏡都有、秒數夠、1080p、24 fps，再用 `make_mv.py --videos` 組裝，組裝後跑 `review_mv.py` 做技術面自動檢查（它不看字幕、亂碼、角色，所以第 4 步不能省）。
+3. **修正**：任何一方有意見就回該角色重做，直到共審「無意見」；共審完還要交給老師看過才生成。
+4. **⛔ 停損點**：三家（Claude／Codex／Antigravity）各自親眼打開 `review/` 的 `<片名>_pass1.jpg`（逐鏡抽格總覽）與 `<片名>_cuts.jpg`（切點前後並排）兩張圖確認，都說 OK 才算過——這一步共審看不到圖，所以不能省。任何一家指出問題就要處理，不用多數決蓋過；判斷不一致時用像素差異圖之類的量測定案。有問題就回該鏡重生 → 重新 collect → 組裝 → 再抽幀；通過後在每日筆記記下「抽幀三家已看、日期、各家結論」，才進打包／上傳。上傳一律先 `private`，老師說公開才改。
 
 這套機制本來就比課程教的「自己檢查自己」更嚴謹（三方交叉審查＋人眼抽幀），品管師角色不是新流程，只是把既有機制取一個好記的名字。呼叫方式與細節仍照 `MV_WORKFLOW_GUIDE`「組裝與自審」與 `mv-production-packaging` 既定步驟。
 
 ### 共審實際涵蓋哪些階段（2026-12-06 查證）
 
-`docs/影片分流策略.md`「全流程規則」（2026-10-18 老師定）明文要求下列階段的文字產出都要先共審到「無意見」才能往下走：
+`docs/影片分流策略.md`「全流程規則」（2026-10-18 老師定）明文要求下列階段的文字產出都要先共審到「無意見」才能往下走，共審完還要交給老師看過才生成：
 
 - 劇本（mv-13）、歌詞＋曲風（mv-01）
-- 角色生圖提示詞（mv-02）、分鏡圖提示詞（mv-03）
+- 角色生圖提示詞（mv-02）、分鏡圖的生圖提示詞（mv-03／mv-12）
 - 時間軸分鏡（mv-11）、影片提示詞（mv-06）
 - 各路線生成指令：H3 分鏡 🅰、Flow 提示詞 🅱、Magnific／Kling 指令 🅲🅳
 
-2026-12-06 查證時發現 mv-01、mv-02、mv-03、mv-13 這 4 支 skill 自己的文件完全沒提到共審（只有 mv-06、mv-11 有），已在各支補上一行指回這條規則，避免單獨呼叫時漏掉。
+2026-12-06 查證時發現 `mv-01-lyric-songwriting`、`mv-02-character-design`、`mv-03-image-prompt-generation`、`mv-13-microfilm-script` 這 4 支 skill 自己的文件完全沒提到共審（`mv-06-video-prompt-generation`、`mv-11-timeline-storyboard` 本來就有），已在這 4 支各補上一行指回這條規則，避免單獨呼叫時漏掉。`mv-12-shots-generator` 照正本分工表也屬於分鏡圖階段，老師 2026-12-06 確認要一併補，已補上同款提醒。
 
-**兩個已知限制，品管師不能假裝沒看到**：
-- 共審**只傳文字給三家，看不到圖或影片**：圖片、分鏡圖、成片的正確性要靠首幀組圖目視審查與上面第 4 步的三家抽幀，不能把文字共審「無意見」當成圖片／影片驗收通過。
-- 共審的「無意見」本身**不可照單全收**：已知會放行主持人補的新資訊、依據給不完整會刪掉真內容，交老師看過之前一定要再自己核過一遍。
+**三個已知限制，品管師不能假裝沒看到**：
+
+- 共審**只傳文字給三家，看不到圖或影片**：圖片、分鏡圖、成片的正確性要靠看得到圖的一方來驗——🅰 路線的「3.5 首幀組圖審查」（三家各自在自己環境開圖，或老師目視）與上面第 4 步的三家抽幀，不能把文字共審「無意見」當成圖片／影片驗收通過。
+- 共審的「無意見」本身**不可照單全收**：已知會放行主持人補的新資訊、依據給不完整會刪掉真內容，交老師看過之前一定要再自己核過一遍（這次審這份稿件時就實際發生過一次：Gemini 第 1 輪誤判 `mv-03-scene-prompt-generation` 不存在而刪除它，Claude 第 2 輪核對目錄清單後才改回來）。
 - **口白台詞（mv-14）目前不在上面那份官方清單裡**，規則沒講清楚要不要共審；mv-14 自己的文件已加註提醒，保險起見比照其他階段先共審，但這條規則本身還待老師確認是否要正式納入。
 
 ## 跟現有 skill 的分工（唯一正本在哪）
