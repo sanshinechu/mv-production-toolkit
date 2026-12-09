@@ -28,6 +28,7 @@ import re
 import subprocess
 import sys
 import shutil
+import math
 from pathlib import Path
 
 # === 分鏡表（v2.1：切點對齊 word-level 歌詞時間碼與能量曲線）===
@@ -247,11 +248,62 @@ def resolve_cue_path(p, base_dir):
     return path if path.is_absolute() else (base_dir / path).resolve()
 
 
-def load_cues(cues_path):
+def expand_flow_dialogue(data, videos_dir, storyboard):
+    """只取明列鏡頭的原聲片段，位置由組裝所用分鏡累加；不做變速或去背景音。"""
+    items = data.get("flow_dialogue", [])
+    if not items:
+        return
+    if not videos_dir:
+        raise ValueError("flow_dialogue 必須搭配 --videos，從實際組裝的同一支影片取聲音")
+    timeline, cursor = {}, 0.0
+    for prefix, _anim, _tin, _tout, duration in storyboard:
+        cut = prefix.split("_")[0]
+        if cut in timeline:
+            raise ValueError(f"分鏡有重複鏡號：{cut}")
+        timeline[cut] = (prefix, cursor, duration)
+        cursor += duration
+    spans = {}
+    for item in items:
+        cut = item["cut"]
+        if cut not in timeline:
+            raise ValueError(f"flow_dialogue 找不到分鏡：{cut}")
+        prefix, start, duration = timeline[cut]
+        begin, end = float(item["in"]), float(item["out"])
+        if not all(math.isfinite(v) for v in (begin, end)) or not 0 <= begin < end <= duration:
+            raise ValueError(f"{cut} 對白 in/out 必須在該鏡 0～{duration}s 內且 out > in")
+        if any(begin < b and end > a for a, b in spans.get(cut, [])):
+            raise ValueError(f"{cut} 對白片段重疊，會重複混入同一段原聲")
+        spans.setdefault(cut, []).append((begin, end))
+        video = find_video(Path(videos_dir), prefix)
+        if video is None:
+            raise ValueError(f"{cut} 找不到對白來源影片")
+        have = probe_duration(video)
+        if have + TIMELINE_TOLERANCE < duration or end > have:
+            raise ValueError(f"{cut} 對白影片過短，不可放慢補長或截斷台詞")
+        result = run_ff([shutil.which("ffprobe") or "ffprobe", "-v", "error",
+                         "-select_streams", "a:0", "-show_entries", "stream=index",
+                         "-of", "csv=p=0", str(video)])
+        if not result.stdout.strip():
+            raise ValueError(f"{cut} 沒有音軌，不能當作 Flow 對白來源")
+        gain = float(item.get("gain_db", 0.0))
+        if not math.isfinite(gain):
+            raise ValueError(f"{cut} gain_db 必須是有限數值")
+        data.setdefault("vo", []).append({
+            "file": str(video.resolve()), "start": start + begin,
+            "source_start": begin, "duration": end - begin,
+            "gain_db": gain, "text": item.get("text", ""), "flow_cut": cut,
+        })
+
+
+def load_cues(cues_path, videos_dir=None):
     """讀 audio_cues.json，把路徑解析成絕對、量好每段長度。檔案不存在直接停：
     以前只印 WARN 繼續跑，口白會安靜從成品消失。"""
     import json
     data = json.loads(cues_path.read_text(encoding="utf-8-sig"))
+    try:
+        expand_flow_dialogue(data, videos_dir, STORYBOARD)
+    except (ValueError, KeyError, TypeError) as exc:
+        sys.exit(f"[ERR] Flow 對白設定：{exc}")
     base = cues_path.parent
     missing = []
     for kind in ("vo", "sfx"):
@@ -396,7 +448,8 @@ def normalize_audio(ffmpeg, music, total_dur, tmp_dir, prologue_sec=0.0, epilogu
             af.append(f"adelay={start_ms}|{start_ms}")
         af.append(f"apad=whole_dur={total_dur:.3f}")
         track_wav = tmp_dir / f"cue_{idx:02d}.wav"
-        run_ff([str(ffmpeg), "-y", "-t", f"{du:.3f}", "-i", str(item["path"]),
+        run_ff([str(ffmpeg), "-y", "-ss", f"{float(item.get('source_start', 0.0)):.6f}",
+                "-t", f"{du:.6f}", "-i", str(item["path"]), "-map", "0:a:0", "-vn",
                 "-af", ",".join(af), "-t", f"{total_dur:.3f}", "-ar", "48000", "-ac", "2", str(track_wav)])
         mix_inputs.append(track_wav)
 
@@ -556,7 +609,10 @@ def main():
         shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(exist_ok=True)
 
-    cues_data = load_cues(Path(args.audio_cues).resolve()) if args.audio_cues else {}
+    cues_data = load_cues(Path(args.audio_cues).resolve(), videos) if args.audio_cues else {}
+    dialogue_cuts = {v["flow_cut"] for v in cues_data.get("vo", []) if v.get("flow_cut")}
+    if dialogue_cuts & (fit_cuts | STRETCH_CUTS):
+        p.error(f"{sorted(dialogue_cuts & (fit_cuts | STRETCH_CUTS))} 有 Flow 對白，不可放進 --fit／--stretch（嘴型與聲音會錯位）")
     prologue_sec = args.prologue if args.prologue is not None else float(cues_data.get("prologue_sec", 0.0))
     epilogue_sec = args.epilogue if args.epilogue is not None else float(cues_data.get("epilogue_sec", 0.0))
 
@@ -585,6 +641,10 @@ def main():
         if vid:
             print(f"  [{i+1:02d}/{len(STORYBOARD)}] {prefix} -> 影片 {vid.name} ({t_in}/{t_out}) {dur}s")
             fit = has_last_frame(shots, prefix, fit_cuts)
+            if prefix.split("_")[0] in dialogue_cuts:
+                # 同一支原片取聲，影片必須原速；即使有尾幀也不能自動 fit。
+                print("      Flow 對白鏡：維持原速，從頭裁到分鏡秒數；請確認尾幀落點")
+                fit = False
             if fit and prefix.split("_")[0] in sing_cuts:
                 print(f"      唱歌鏡：分鏡圖有 {prefix.split('_')[0]}_last.*，但唱歌鏡不加速，從頭裁到 {dur}s")
                 fit = False
@@ -624,7 +684,8 @@ def main():
         blocked_spans = vo_spans + [(s, e) for s, e, _ in dialog_entries]
         n_keep, n_drop = prepare_lyrics_srt(Path(args.sub_lyrics), tmp / "lyrics.srt", offset, blocked_spans)
         print(f"       歌詞字幕：平移 {offset:+.2f}s，{n_keep} 條；與口白重疊拿掉 {n_drop} 條")
-        vf_subs.append(f"subtitles=lyrics.srt:force_style='FontName=Microsoft JhengHei,FontSize=20,PrimaryColour=&H00E0FFFF,OutlineColour=&H00000000,Outline=2,MarginV={args.sub_margin if args.sub_margin is not None else 55}'")
+        if n_keep:
+            vf_subs.append(f"subtitles=lyrics.srt:force_style='FontName=Microsoft JhengHei,FontSize=20,PrimaryColour=&H00E0FFFF,OutlineColour=&H00000000,Outline=2,MarginV={args.sub_margin if args.sub_margin is not None else 55}'")
     if args.sub_dialog:
         write_srt(dialog_entries, tmp / "dialog.srt")
         vf_subs.append(f"subtitles=dialog.srt:force_style='FontName=Microsoft JhengHei,FontSize=22,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,Outline=2,MarginV={args.sub_margin if args.sub_margin is not None else 25}'")

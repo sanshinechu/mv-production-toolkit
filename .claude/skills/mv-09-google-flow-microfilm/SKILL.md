@@ -2,9 +2,12 @@
 name: Google Flow 微電影製作
 description: 利用首尾幀功能製作無縫轉場效果的微電影，生成可直接複製的圖片和影片提示詞
 triggers: Google Flow、轉場、微電影、無縫轉場、首尾幀
-version: 1.2.2
+version: 1.2.3
 author: 羅東國小資訊組長
 ---
+
+> 🔊 **Flow 固定角色語音**：選 Google Flow 且角色要重複講台詞時，先接 `mv-15-flow-character-voice`，查專案 `voice_registry.json` 並沿用已驗收音色；建立與模式操作正本是 `docs/Flow角色固定語音.md`，生成規則以 `docs/影片分流策略.md` 為準。Flow 台詞用 `--audio-cues` 的 `flow_dialogue` 接回（見 `docs/Flow對白音軌銜接.md`），不要另配一遍覆蓋已驗收聲音；SUNO 原曲對嘴唱歌仍用原曲。
+
 
 > 📏 **先讀《影片製作 6 項基本原則》**：`docs/影片製作基本原則.md`（01_MV製作 專案內）（唯一正本，這裡不抄內容）。字幕帶淨空、不印旁白原句、中文字級、交件前抽幀等都在裡面，涉及影片的產出都要遵守。
 

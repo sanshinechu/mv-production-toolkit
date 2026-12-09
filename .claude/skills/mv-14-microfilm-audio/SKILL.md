@@ -2,9 +2,12 @@
 name: 微電影聲音設計與混音
 description: 為微電影 MV 製作口白配音（TTS＋ASR 驗字）、配置 CC0 環境音效（SFX），並用 FFmpeg 執行三軌閃避混音（Audio Ducking：口白期間自動壓低音樂）與雙層字幕（對白＋歌詞）分層。當使用者說「幫 MV 加口白」「配環境音」「微電影混音」「音樂閃避口白」時使用
 triggers: 微電影混音、MV 口白、環境音效、SFX、Audio Ducking、雙層字幕、微電影聲音
-version: 1.0.0
+version: 1.1.0
 author: 羅東國小資訊組長
 ---
+
+> 🔊 **Flow 固定角色語音**：選 Google Flow 且角色要重複講台詞時，先接 `mv-15-flow-character-voice`，查專案 `voice_registry.json` 並沿用已驗收音色；建立與模式操作正本是 `docs/Flow角色固定語音.md`，生成規則以 `docs/影片分流策略.md` 為準。Flow 台詞用 `--audio-cues` 的 `flow_dialogue` 接回（見 `docs/Flow對白音軌銜接.md`），不要另配一遍覆蓋已驗收聲音；SUNO 原曲對嘴唱歌仍用原曲。
+
 
 > 📏 **先讀《影片製作 6 項基本原則》**：`docs/影片製作基本原則.md`（01_MV製作 專案內，唯一正本，這裡不抄內容）。特別注意第 1 條（字幕帶淨空）與第 5 條（中文字級正確），對白字幕與歌詞字幕絕對不可互疊或遮擋重點畫面。
 

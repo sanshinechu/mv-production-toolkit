@@ -8,7 +8,7 @@
 
 > 註：本檔（AGENTS.md）供 Codex／OpenCode／Antigravity 讀取，與 Claude Code 專用的 `CLAUDE.md`、`.claude/skills/` 內容對齊，三者請保持同步。
 >
-> 📌 **MV skill 正本在 dotfiles 的 `.skills/`**（2026-10-09 起）。`.claude/skills/` 與 `.agents/skills/` 裡的 `MV_WORKFLOW_GUIDE`、`mv-01`～`mv-14` 都是 `scripts/sync_mv_skills.sh --apply` 產生的副本，**不要直接改**，改了下次同步會被覆蓋。本專案獨有的 skill（`mv-production-packaging` 等）不在同步範圍。組裝與檢查腳本：`scripts/make_mv.py`、`scripts/review_mv.py`。
+> 📌 **MV skill 正本在 dotfiles 的 `.skills/`**（2026-10-09 起）。`.claude/skills/` 與 `.agents/skills/` 裡的 `MV_WORKFLOW_GUIDE`、`mv-01`～`mv-15` 都是 `scripts/sync_mv_skills.sh --apply` 產生的副本，**不要直接改**，改了下次同步會被覆蓋。本專案獨有的 skill（`mv-production-packaging` 等）不在同步範圍。組裝與檢查腳本：`scripts/make_mv.py`、`scripts/review_mv.py`。
 
 ---
 
@@ -245,6 +245,12 @@
 ## MV_14 微電影聲音設計與混音
 
 為微電影 MV 製作口白配音（TTS＋ASR 驗字）、配置 CC0 環境音效（SFX），並用 FFmpeg（`make_mv.py --audio-cues`）執行三軌閃避混音（Audio Ducking：口白期間自動壓低音樂至 20–30%）與雙層字幕（對白＋歌詞）分層。
+
+---
+
+## MV_15 Google Flow 角色固定語音
+
+Google Flow 路線有重複說話角色時，在主角定妝後、Flow 提示詞共審與生影片前接 `mv-15-flow-character-voice`。已驗收音色以 `voice_registry.json` 登記並重用同一個語音資源。操作與模式分流正本：[docs/Flow角色固定語音.md](docs/Flow角色固定語音.md)；混音格式正本：[docs/Flow對白音軌銜接.md](docs/Flow對白音軌銜接.md)。固定語音是重用素材，不能宣稱任意錄音克隆或取代 SUNO 原曲對嘴；現有 `flow_auto.py` 尚未支援語音素材掛載。
 
 ---
 

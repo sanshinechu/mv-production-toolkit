@@ -1,8 +1,8 @@
 ---
 name: AI 製片廠角色工作流
-description: 把 01_MV製作 既有的 mv-01~14 等 skill，用「AI 製片廠」的 8 個角色（編劇師／導演師／美術師／影像師／聲音師／後製師／品管師／製片指揮師）重新命名、分組，可以直接喊角色名字呼叫對應 skill，也能喊「製片指揮師」從頭跑到尾。使用者說「AI 製片廠」「找我的編劇師／導演師／美術師／影像師／聲音師／後製師／品管師／製片指揮師」「用角色分工做 MV」時觸發。流程順序、場景、工具選擇一律以 MV_WORKFLOW_GUIDE 與 docs/影片分流策略.md（01_MV製作 專案內）為準，這裡不重複抄步驟細節，純粹是角色↔skill 的對照與路由層。
+description: 把 01_MV製作 既有的 mv-01~15 等 skill，用「AI 製片廠」的 8 個角色（編劇師／導演師／美術師／影像師／聲音師／後製師／品管師／製片指揮師）重新命名、分組，可以直接喊角色名字呼叫對應 skill，也能喊「製片指揮師」從頭跑到尾。使用者說「AI 製片廠」「找我的編劇師／導演師／美術師／影像師／聲音師／後製師／品管師／製片指揮師」「用角色分工做 MV」時觸發。流程順序、場景、工具選擇一律以 MV_WORKFLOW_GUIDE 與 docs/影片分流策略.md（01_MV製作 專案內）為準，這裡不重複抄步驟細節，純粹是角色↔skill 的對照與路由層。
 triggers: AI 製片廠、製片指揮師、編劇師、導演師、美術師、影像師、聲音師、後製師、品管師、角色工作流、角色分工
-version: 1.0.0
+version: 1.1.0
 author: 羅東國小資訊組長
 ---
 
@@ -23,7 +23,7 @@ author: 羅東國小資訊組長
 | 🎬 AI 導演師 | `mv-04-nine-grid-storyboard`（選用：試機位探索）、`mv-08-drone-shot-generation`（空拍運鏡）、`mv-09-google-flow-microfilm`（首尾幀微電影）、`mv-11-timeline-storyboard`（時間軸分鏡表） | 分鏡、運鏡、場面調度、節奏 |
 | 🎨 AI 美術師 | `mv-02-character-design`（主角造型）、`mv-03-image-prompt-generation`（影像提示詞）、`mv-03-scene-prompt-generation`（場景提示詞）、`mv-07-qversion-illustration`（Q 版插圖）、`mv-10-cinematic-lighting-reference`（打光參考） | 視覺風格、角色設計、打光 |
 | 🖼️ AI 影像師 | `mv-05-crop-and-upscale`（放大提質）、`mv-06-video-prompt-generation`（影片提示詞）、`mv-12-shots-generator`（分鏡批次生圖） | 把提示詞變成實際圖片／影片（生影片本身照 `docs/影片分流策略.md` 四條路線 🅰🅱🅲🅳 走） |
-| 🔊 AI 聲音師 | `mv-14-microfilm-audio`（微電影聲音設計與混音） | 口白 TTS、CC0 環境音、三軌混音 |
+| 🔊 AI 聲音師 | `mv-15-flow-character-voice`（Flow 角色固定語音）、`mv-14-microfilm-audio`（聲音設計與混音） | 固定音色建聲與重用、跨鏡聽審、口白 TTS、CC0 環境音、三軌混音 |
 | ✂️ AI 後製師 | `mv-production-packaging`（組裝收尾）、`mv-subtitle-scene-sync`（字幕場景對時）、`youtube-publisher`（上傳）、全域 `片頭片尾` skill（不在本專案 `.claude/skills` 清單裡，是 `~/.claude/skills` 的全域 skill） | 組裝、字幕對時、片頭片尾、打包、上傳 |
 | 🔍 AI 品管師 | 既有三方共審（`15_ai共筆工作流/cowrite.py`）＋ `review_mv.py` ＋抽幀停損點，收尾那段同時也是 `mv-production-packaging` 的第 3、4 步 | 劇本／提示詞審到「無意見」、技術自動檢查、三家親眼抽幀 |
 | 🎯 AI 製片指揮師 | `MV_WORKFLOW_GUIDE`（全流程正本）、`ai-production-studio`（本支：角色路由） | 決定整體路線（場景 A~E）、串接各角色、決定下一步 |
@@ -35,6 +35,10 @@ author: 羅東國小資訊組長
 - **整支從頭做**：喊「製片指揮師，我要做一首關於___的 MV」→ 直接進 `MV_WORKFLOW_GUIDE` 的場景 A（完整 MV）或場景 B（微電影）流程。
 - **只要某個角色幫忙**：喊「AI 美術師，幫我設計一個森林精靈的角色」→ 查上表對到 `mv-02-character-design`，照該 skill 走。
 - **不確定該找誰**：描述你現在卡在哪一步（有詞沒曲、有畫面沒動態、片子剪好了要審……），會對照上表回報該找哪個角色、呼叫哪支 skill，而不是自己猜一個解讀就動手。
+
+### Flow 角色對白接力
+
+聲音師在主角定妝後用 MV_15 查找或建立角色固定語音；影像師在 Flow 提示詞中標明角色／語音資源與模式；後製師用 MV_14 和 `make_mv.py --audio-cues` 接回台詞。既有音色以 `voice_registry.json` 的老師驗收紀錄為準。步驟正本見 `docs/Flow角色固定語音.md`，不在這裡重複。
 
 ## Engineering Loop（品管師的「執行→檢查→修正」）
 

@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PROFILE = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "flow_auto" / "chrome_profile"
 FLOW = "https://flow.google.com/"
 SECONDS = (4, 6, 8, 10)
-OMNI, LITE = "Omni 1.1 Flash", "Veo 3.1 - Lite"
+OMNI, LITE = "Omni 1.2 Flash", "Veo 3.1 - Lite"
 # 一律 Omni（老師 2026-10-30 定）：秒數能照分鏡選，4 秒 7／6 秒 10／8 秒 12／10 秒 15 點；
 # Lite 不能選秒數、固定 8 秒 10 點，短鏡反而貴，首尾幀還得加速塞回分鏡
 LITE_SECONDS = 8
@@ -135,9 +135,16 @@ def submit_button(page):
     return page.get_by_role("button", name="開始生成")
 
 
+def _video_tiles(page):
+    return page.locator("main").get_by_role("group").filter(has=page.get_by_role("img", name="生成的影片縮圖"))
+
+
 def snapshot_counts(page):
+    vt = _video_tiles(page)
+    titles = {vt.nth(i).get_attribute("aria-label") or "" for i in range(vt.count())}
     return {"tile": page.locator("main").get_by_role("group").count(),
             "video": page.locator("main").get_by_role("img", name="生成的影片縮圖").count(),
+            "titles": titles,
             "fail": page.get_by_text("失敗", exact=True).count()}
 
 
@@ -161,10 +168,27 @@ def choose_settings(page, seconds, model):
         page.wait_for_timeout(1200)
     if model not in model_btn.inner_text():
         raise RuntimeError(f"模型沒切到 {model}：{model_btn.inner_text()!r}")
-    labels = ("16:9", "720p", f"{seconds} 秒", "x 1") if model == OMNI else ("16:9", "x 1")
+    labels = ("16:9", "720p", "x 1") if model == OMNI else ("16:9", "x 1")
     for label in labels:
         page.get_by_role("radio", name=label, exact=True).click()
         page.wait_for_timeout(300)
+    if model == OMNI:
+        sec_radio = page.get_by_role("radio", name=f"{seconds} 秒", exact=True)
+        if sec_radio.count():
+            sec_radio.click()
+            page.wait_for_timeout(300)
+        else:
+            slider = page.get_by_role("slider", name="長度")
+            slider.focus()
+            want_sec = f"{seconds} 秒"
+            for _ in range(15):
+                if want_sec in settings_chip(page).inner_text():
+                    break
+                cur = int(slider.input_value())
+                # 6 秒在滑桿值為 3；大於 6 往右、小於 6 往左（一般 2 秒一格，或 1 秒一格）
+                key = "ArrowRight" if seconds > cur * 2 else "ArrowLeft"
+                page.keyboard.press(key)
+                page.wait_for_timeout(200)
     cost = page.get_by_role("link", name=re.compile(r"^\d+\s*點$")).first.inner_text()
     page.keyboard.press("Escape")
     chip = settings_chip(page).inner_text()
@@ -252,8 +276,13 @@ def wait_result(page, before, timeout=GEN_TIMEOUT):
         v_count = page.locator("main").get_by_role("img", name="生成的影片縮圖").count()
         if v_count > before.get("video", 0):
             page.wait_for_timeout(3_000)
-            tiles = page.locator("main").get_by_role("group").filter(has=page.get_by_role("img", name="生成的影片縮圖"))
-            return "ok", tiles.first, ""
+            tiles = _video_tiles(page)
+            prev = before.get("titles", set())
+            for i in range(tiles.count()):
+                lbl = tiles.nth(i).get_attribute("aria-label") or ""
+                if lbl and lbl not in prev:
+                    return "ok", tiles.nth(i), ""
+            continue
         pct = page.get_by_text(re.compile(r"^\d+%$"))
         running = [t for t in (pct.nth(i).inner_text() for i in range(pct.count())) if t != "100%"]
         if running:
@@ -349,6 +378,14 @@ def cmd_download(pw, a):
             page.goto(a.project)      # 每次都從剛載入的頁面下載
             page.wait_for_timeout(8000)
             tile = page.locator("main").get_by_role("group", name=plan[cut], exact=True).first
+            for _ in range(30):
+                if tile.count():
+                    break
+                groups = page.locator("main").get_by_role("group")
+                if not groups.count():
+                    break
+                groups.last.scroll_into_view_if_needed()
+                page.wait_for_timeout(1000)
             try:
                 tile.scroll_into_view_if_needed(timeout=15_000)
                 download_1080p(page, tile, dest)
@@ -399,9 +436,20 @@ def download_1080p(page, tile, dest):
                 page.get_by_role("menuitem").filter(has_text="1080p").first.click()
             url = req.value.url
             page.keyboard.press("Escape")
+            back = page.get_by_role("button", name="返回按鈕，可回到上一頁")
+            if back.count():
+                back.first.click()
+                page.wait_for_timeout(1500)
         except Exception:
             if not page.is_closed():
                 dump(page, ROOT / "_flow_inspect" / ("err_dl_" + dt.datetime.now().strftime("%Y%m%d_%H%M%S")), dest.stem)
+                back = page.get_by_role("button", name="返回按鈕，可回到上一頁")
+                if back.count():
+                    try:
+                        back.first.click()
+                        page.wait_for_timeout(1500)
+                    except Exception:
+                        pass
             raise
     import urllib.request
     with urllib.request.urlopen(url, timeout=600) as r:
@@ -455,8 +503,12 @@ def cmd_run(pw, a):
     if not a.project:
         page.get_by_text("新增專案").first.click()
         page.wait_for_timeout(6000)
-    log(f"專案：{page.url}")
-    for j in jobs:
+    project_url = page.url
+    log(f"專案：{project_url}")
+    for idx, j in enumerate(jobs):
+        if idx > 0 and a.go:
+            page.goto(project_url)
+            page.wait_for_timeout(4000)
         cut = j["cut"]
         last = Path(j["last"]) if j.get("last") else None
         want = int(j["seconds"])

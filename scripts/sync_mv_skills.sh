@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 把 dotfiles 正本的 MV skill 同步到本專案的兩份副本
 #
-#   正本：$CHEZMOI_SRC/.skills/{MV_WORKFLOW_GUIDE,mv-01…mv-12}   （預設 ~/.local/share/chezmoi）
+#   正本：$CHEZMOI_SRC/.skills/{MV_WORKFLOW_GUIDE,mv-01…mv-15}   （預設 ~/.local/share/chezmoi）
 #   副本：.claude/skills/<名稱>/   給 Claude Code，內容與正本相同
 #         .agents/skills/<名稱>/   給 Codex，*.md 裡的工具名 Claude 換成 Codex（大小寫有別，路徑 .claude 不動）
 #

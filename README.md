@@ -1,6 +1,6 @@
 # 01_MV製作（mv-production-toolkit）
 
-AI MV 製作工具箱：14 支 MV skill 的專案副本、三方共審接點、Colab H3／Google Flow／Magnific 影片分流、組裝與檢查腳本。
+AI MV 製作工具箱：15 支 MV skill 的專案副本、三方共審接點、Colab H3／Google Flow／Magnific 影片分流、組裝與檢查腳本。
 
 ## 現行流程（2026-10）
 
@@ -22,6 +22,8 @@ AI MV 製作工具箱：14 支 MV skill 的專案副本、三方共審接點、C
 - **影片路線唯一依據**：[docs/影片分流策略.md](docs/影片分流策略.md)（其他文件只連過去，不抄）
 - **三種影片怎麼分、各自的流程**：[三種影片工作流（總覽圖）](../../工作筆記本/專案紀錄/影片工作流總覽/三種影片工作流.png)（MV／自己素材／程式模擬教學影片；放在工作筆記本，不進 git，原始檔是同資料夾的 .html）
 - 畫面規範：[docs/影片製作基本原則.md](docs/影片製作基本原則.md)
+- Flow 對白混音：[docs/Flow對白音軌銜接.md](docs/Flow對白音軌銜接.md)（只保留指定鏡頭與秒段，沿用歌曲閃避與字幕避讓）
+- **Flow 角色固定語音（MV_15）**：[docs/Flow角色固定語音.md](docs/Flow角色固定語音.md)（定妝後選音色、雙鏡聽審、後續換台詞重用同一個語音資源；聲音師→影像師→後製師）
 - 單一 MV 範本：[MV專案範本/](MV專案範本/)
 - MV skill 正本在 dotfiles `.skills/`，同步方式見 [CLAUDE.md](CLAUDE.md)「MV skill 的正本與同步」
 - 想用「AI 製片廠」8 個角色（編劇師／導演師／美術師／影像師／聲音師／後製師／品管師／製片指揮師）稱呼現有 skill，見 `ai-production-studio`（純對照與路由層，流程細節仍看本節與 `MV_WORKFLOW_GUIDE`）

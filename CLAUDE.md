@@ -58,9 +58,13 @@
 
 ## MV skill 的正本與同步
 
-- MV skill（`MV_WORKFLOW_GUIDE`、`mv-01`～`mv-14`，2026-10-17 加入微電影用的 mv-13 劇本、mv-14 混音）的**正本在 dotfiles 的 `.skills/`**，不在本專案。
+- MV skill（`MV_WORKFLOW_GUIDE`、`mv-01`～`mv-15`，含微電影劇本、混音與 2026-12-07 加入的 Flow 角色固定語音）的**正本在 dotfiles 的 `.skills/`**，不在本專案。
 - 改完正本後跑 `bash scripts/sync_mv_skills.sh --apply`，把新版複製到本專案的 `.claude/skills/`（Claude）與 `.agents/skills/`（Codex，自動把工具名 Claude 換成 Codex）。
 - **不要直接改本專案這兩份副本**，下次同步會被覆蓋。本專案獨有的 skill（`mv-production-packaging`、`mv-subtitle-scene-sync`、`mv-03-scene-prompt-generation`、`media-generation`、`youtube-publisher`、`ai-production-studio`）不受同步影響，照舊直接改。
+
+## MV_15 Google Flow 角色固定語音
+
+Google Flow 路線有重複說話角色時，在主角定妝後、Flow 提示詞共審與生影片前接 `mv-15-flow-character-voice`。已驗收音色以 `voice_registry.json` 登記並重用同一個語音資源。操作與模式分流正本：[docs/Flow角色固定語音.md](docs/Flow角色固定語音.md)；混音格式正本：[docs/Flow對白音軌銜接.md](docs/Flow對白音軌銜接.md)。固定語音是重用素材，不能宣稱任意錄音克隆或取代 SUNO 原曲對嘴；現有 `flow_auto.py` 尚未支援語音素材掛載。
 - 組裝與檢查腳本：`scripts/make_mv.py`、`scripts/review_mv.py`。
 
 - 影片素材收件與檢查：`scripts/collect_videos.py`；三支腳本共用 `scripts/storyboard_md.py` 讀 mv-11 分鏡表。

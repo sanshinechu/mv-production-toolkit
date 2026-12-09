@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "account_hint": "填帳號識別，不放密碼或 token",
+  "project_url": "填可開啟的 Flow 專案網址",
+  "characters": [
+    {
+      "character": "角色名稱",
+      "character_id": "",
+      "voice_id": "",
+      "voice_name": "",
+      "base_voice": "",
+      "style": "",
+      "reference_image": "shots/character_ref_1.png",
+      "test_files": [],
+      "approval": {"status": "pending", "date": null, "user_quote": null}
+    }
+  ]
+}

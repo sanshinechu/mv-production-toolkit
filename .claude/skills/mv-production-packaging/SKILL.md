@@ -30,6 +30,7 @@ description: MV 影片素材都生好之後的收尾：收片檢查（collect_vi
    python scripts/make_mv.py --videos outputs/<MV名>/videos-raw --storyboard outputs/<MV名>/storyboard_vN.md --size 1920x1080 --music <歌.mp3> --out outputs/<MV名>/<MV名>_完整MV.mp4
    ```
    會裁到分鏡秒數、丟原聲、做兩段式響度；唱歌鏡讀 `videos-raw/_sing_cuts.json` 不加速；低解析度或非 24 fps 會直接停（真的要硬用才加 `--allow-lowres`／`--allow-fps`，並在交件紀錄寫明）。有口白／音效的微電影另加 `--audio-cues`（見 mv-14）。
+   Flow 固定角色語音鏡先接 `mv-15-flow-character-voice`，再以 `audio_cues.json` 的 `flow_dialogue` 保留指定台詞，格式見 `docs/Flow對白音軌銜接.md`；已選對白不能被預設丟原聲的行為漏掉，也不能加速／放慢。
 3. **自動檢查**
    ```
    python scripts/review_mv.py outputs/<MV名>/<MV名>_完整MV.mp4 --music <歌.mp3> --storyboard outputs/<MV名>/storyboard_vN.md
