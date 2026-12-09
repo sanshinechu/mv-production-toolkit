@@ -58,24 +58,34 @@ def synth_line(role, text, out_file):
 
     cfg = ROLE_CONFIG.get(role, ROLE_CONFIG["旁白"])
     prompt = cfg["style"] + "。只念一次，不要加字、不要重複。"
-    
+
+    # gemini-3.8-flash-tts：走 Vertex AI generateContent，不是 Cloud TTS REST（2027-06-15
+    # 2.5 系列退役，見記憶 vertexai-tts-model-retirement-2027；台詞/語氣分開放法跟舊版相同）
     body = {
-        "input": {"prompt": prompt, "text": text},
-        "voice": {"languageCode": "cmn-TW", "name": cfg["voice"], "modelName": "gemini-2.5-flash-tts"},
-        "audioConfig": {"audioEncoding": "LINEAR16", "sampleRateHertz": 24000}
+        "contents": [{
+            "role": "user",
+            "parts": [{"text": text, "speechMetadata": {"style": prompt}}],
+        }],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {"voiceConfig": {"voice": cfg["voice"]}},
+        },
     }
-    
+    url = (f"https://aiplatform.googleapis.com/v1/projects/{PROJECT}"
+           "/locations/global/publishers/google/models/gemini-3.8-flash-tts:generateContent")
+
     for attempt in range(5):
         token = get_valid_token()
         req = urllib.request.Request(
-            "https://texttospeech.googleapis.com/v1/text:synthesize",
+            url,
             data=json.dumps(body).encode("utf-8"),
-            headers={"Authorization": "Bearer " + token, "Content-Type": "application/json", "x-goog-user-project": PROJECT}
+            headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"}
         )
         try:
             with urllib.request.urlopen(req, timeout=40) as r:
                 res = json.load(r)
-                out_file.write_bytes(base64.b64decode(res["audioContent"]))
+                data_b64 = res["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
+                out_file.write_bytes(base64.b64decode(data_b64))
             return True
         except urllib.error.HTTPError as e:
             print(f"    [HTTP {e.code}] on attempt {attempt+1}")
