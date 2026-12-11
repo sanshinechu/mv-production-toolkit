@@ -13,7 +13,7 @@ r"""🅱 Google Flow 網頁自動化（Playwright 操作本機 Chrome；分流�
 jobs.json：[{"cut": "cut04", "first": "<專案>/分鏡圖/cut04_first.png", "prompt": "...", "seconds": 4}, ...]
   要首尾幀的鏡加 "last": "<專案>/分鏡圖/cut04_last.png"；刻意只放首幀就寫 "last": null。
   沒寫 last、首幀旁邊卻有 cutNN_last.png → 送出前就停下來問（漏寫的話片尾不會停在尾幀，而且不會報錯）。
-  模型一律 Omni 1.1 Flash（秒數照分鏡選 4／6／8／10）；某鏡真的要 Veo 3.1 - Lite 才寫 "model": "lite"（固定 8 秒）。
+  模型一律 Omni 1.2 Flash（秒數照分鏡選 3～15，10 秒以內每秒 3 點）；某鏡真的要 Veo 3.1 - Lite 才寫 "model": "lite"（固定 8 秒）。
 
 - 登入只在 login 由老師自己做，程式不碰帳密；登入狀態存在本機 %LOCALAPPDATA%\flow_auto\chrome_profile（不放 Drive）。
 - 一次只跑一鏡，等它生完（或失敗）才送下一鏡；失敗就記錄原因並停下，不自動重試（Flow 會自己退點）。
@@ -33,9 +33,10 @@ sys.stderr.reconfigure(encoding="utf-8")   # sys.exit 的中文訊息走 stderr�
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "flow_auto" / "chrome_profile"
 FLOW = "https://flow.google.com/"
-SECONDS = (4, 6, 8, 10)
+SECONDS = tuple(range(3, 16))   # Omni 1.2 Flash 滑桿 3～15 秒、一格 1 秒（2026-12-11 實測）
 OMNI, LITE = "Omni 1.2 Flash", "Veo 3.1 - Lite"
-# 一律 Omni（老師 2026-10-30 定）：秒數能照分鏡選，4 秒 7／6 秒 10／8 秒 12／10 秒 15 點；
+# 一律 Omni（老師 2026-10-30 定）：2026-12-11 實測 Omni 1.2 Flash 720p x1 每秒 3 點（4 秒 12／10 秒 30），11 秒起 36 點；
+# （舊紀錄：Omni 1.1 時 4 秒 7／6 秒 10／8 秒 12／10 秒 15 點）
 # Lite 不能選秒數、固定 8 秒 10 點，短鏡反而貴，首尾幀還得加速塞回分鏡
 LITE_SECONDS = 8
 GEN_TIMEOUT = int(os.environ.get("FLOW_GEN_TIMEOUT", 15 * 60))   # 2026-11-17 cut02 排隊超過 15 分鐘逾時，可用環境變數放寬
@@ -140,12 +141,38 @@ def _video_tiles(page):
 
 
 def snapshot_counts(page):
-    vt = _video_tiles(page)
-    titles = {vt.nth(i).get_attribute("aria-label") or "" for i in range(vt.count())}
-    return {"tile": page.locator("main").get_by_role("group").count(),
-            "video": page.locator("main").get_by_role("img", name="生成的影片縮圖").count(),
-            "titles": titles,
-            "fail": page.get_by_text("失敗", exact=True).count()}
+    # 2026-12-11：舊影片縮圖可能延遲載入，不能只記有縮圖的格子。
+    # 先等格子數連續穩定，再記下所有格子的名稱。
+    # 這仍依賴舊格子名稱保持不變；格子數穩定也不保證整個專案已載入完畢。
+    groups = page.locator("main").get_by_role("group")
+    stable, prev_n = 0, -1
+    for _ in range(20):
+        n = groups.count()
+        stable = stable + 1 if n == prev_n else 0
+        if stable >= 2:
+            break
+        prev_n = n
+        page.wait_for_timeout(1_000)
+    else:
+        raise RuntimeError("送出前格子數尚未穩定，無法建立快照，不送出")
+
+    labels = [
+        groups.nth(i).get_attribute("aria-label") or ""
+        for i in range(n)
+    ]
+    if any(not label.strip() for label in labels):
+        raise RuntimeError("送出前有格子缺少 aria-label，無法辨識既有格子，不送出")
+    if groups.count() != n:
+        raise RuntimeError("建立快照時格子數改變，不送出")
+
+    return {
+        "tile": n,
+        "video": page.locator("main").get_by_role(
+            "img", name="生成的影片縮圖"
+        ).count(),
+        "titles": set(labels),
+        "fail": page.get_by_text("失敗", exact=True).count(),
+    }
 
 
 def choose_settings(page, seconds, model):
@@ -178,23 +205,35 @@ def choose_settings(page, seconds, model):
             sec_radio.click()
             page.wait_for_timeout(300)
         else:
+            # 2026-12-11 家裡用筆電實測：滑桿 min 0／max 12／step 1，「滑桿值 + 3 = 秒數」（3～15 秒，一格 1 秒），
+            # 舊版「值 ×2」的換算會停在錯的秒數（cut12 要 10 秒卻停在 7 秒）。改成讀設定標籤上的秒數往目標方向按，
+            # 不依賴刻度換算，Flow 再改刻度也不會壞。
             slider = page.get_by_role("slider", name="長度")
             slider.focus()
-            want_sec = f"{seconds} 秒"
-            for _ in range(15):
-                if want_sec in settings_chip(page).inner_text():
+            for _ in range(30):
+                m = re.search(r"(\d+)\s*秒", settings_chip(page).inner_text())
+                cur = int(m.group(1)) if m else None
+                if cur == seconds:
                     break
-                cur = int(slider.input_value())
-                # 6 秒在滑桿值為 3；大於 6 往右、小於 6 往左（一般 2 秒一格，或 1 秒一格）
-                key = "ArrowRight" if seconds > cur * 2 else "ArrowLeft"
-                page.keyboard.press(key)
-                page.wait_for_timeout(200)
+                page.keyboard.press("ArrowRight" if cur is None or cur < seconds else "ArrowLeft")
+                page.wait_for_timeout(250)
+            else:   # 按 30 次還對不上（讀不到秒數、目標超出範圍）：當場報錯，不往下走（12-11 程式共審）
+                raise RuntimeError(f"長度滑桿調不到 {seconds} 秒：{settings_chip(page).inner_text()!r}")
     cost = page.get_by_role("link", name=re.compile(r"^\d+\s*點$")).first.inner_text()
     page.keyboard.press("Escape")
     chip = settings_chip(page).inner_text()
-    want = f"{seconds if model == OMNI else LITE_SECONDS} 秒"
-    if want not in chip or "x 1" not in chip.replace("x1", "x 1"):
-        raise RuntimeError(f"設定沒套上：{chip!r}")
+    # 解析成數字再比，不用子字串：範圍放寬到 3～15 後，"5 秒" in "15 秒" 會誤判成對上（12-11 程式共審）。
+    # 設定按鈕的 inner_text 實際是「影片 · 720p · 10 秒\ncrop_16_9\nx 1」，秒數和張數中間夾著別的字，要分開抓。
+    m_sec = re.search(r"(\d+)\s*秒", chip); m_cnt = re.search(r"x\s*(\d+)", chip)
+    got_sec = int(m_sec.group(1)) if m_sec else None; got_cnt = int(m_cnt.group(1)) if m_cnt else None
+    if model == OMNI:
+        want_sec = seconds
+    elif model == LITE:
+        want_sec = LITE_SECONDS
+    else:   # 沒見過的模型值不能跳過檢查就送出
+        raise RuntimeError(f"不認得的模型 {model!r}，設定按鈕顯示 {chip!r}，不送出")
+    if got_sec != want_sec or got_cnt != 1:
+        raise RuntimeError(f"設定沒套上：讀到 {got_sec} 秒 x {got_cnt}，目標 {want_sec} 秒 x 1（{chip!r}）")
     return int(re.search(r"(\d+)", cost).group(1))
 
 
@@ -263,7 +302,7 @@ def set_frames(page, first, last=None):
 
 
 def wait_result(page, before, timeout=GEN_TIMEOUT):
-    """送出後等：多一格「失敗」→ fail；影片縮圖變多或格子增加且無執行中百分比 → ok。"""
+    """送出後等：新增失敗訊息 → fail；找到快照外、已有影片縮圖的格子 → ok。"""
     t0 = time.time()
     last = ""
     while time.time() - t0 < timeout:
@@ -272,29 +311,33 @@ def wait_result(page, before, timeout=GEN_TIMEOUT):
         if fails.count() > before["fail"]:
             msg = fails.first.locator("xpath=..").inner_text().replace("\n", " ")
             return "fail", None, msg[:200]
-        # 2026-11-09 改：只要畫面上的「生成的影片縮圖」數量變多，代表新影片已生成完成
-        v_count = page.locator("main").get_by_role("img", name="生成的影片縮圖").count()
-        if v_count > before.get("video", 0):
-            page.wait_for_timeout(3_000)
-            tiles = _video_tiles(page)
-            prev = before.get("titles", set())
-            for i in range(tiles.count()):
-                lbl = tiles.nth(i).get_attribute("aria-label") or ""
-                if lbl and lbl not in prev:
-                    return "ok", tiles.nth(i), ""
-            continue
+
+        # 2026-12-11 cut08 卡住：專案影片變多後 Flow 只載入畫面附近的縮圖，「縮圖數變多」不一定成立
+        # （新影片完成、舊的縮圖卸載，總數不變）→ 一直等到逾時。改成每輪直接找「有影片縮圖、名稱不在送出前快照」的格子。
+        tiles = _video_tiles(page)
+        prev = before.get("titles", set())
+        for i in range(tiles.count()):
+            lbl = tiles.nth(i).get_attribute("aria-label") or ""
+            if lbl and lbl not in prev:
+                page.wait_for_timeout(3_000)
+                return "ok", tiles.nth(i), ""
+
         pct = page.get_by_text(re.compile(r"^\d+%$"))
-        running = [t for t in (pct.nth(i).inner_text() for i in range(pct.count())) if t != "100%"]
+        running = [
+            t for t in (
+                pct.nth(i).inner_text() for i in range(pct.count())
+            ) if t != "100%"
+        ]
         if running:
             if running[0] != last:
                 log(f"  生成中 {running[0]}")
                 last = running[0]
             continue
-        tiles = page.locator("main").get_by_role("group")
-        if tiles.count() > before["tile"] and (last or time.time() - t0 > 60):
-            page.wait_for_timeout(3_000)
-            return "ok", tiles.first, ""
-    return "timeout", None, f"超過 {timeout // 60} 分鐘"
+
+        # 不以格子數增加或百分比消失判定成功：
+        # 第一格可能是舊影片，也可能是尚未出現影片縮圖的新格子。
+
+    return "timeout", None, f"等待生成結果超過 {timeout} 秒"
 
 
 CUT_NAME = re.compile(r"^cut\d+[a-z]?$")
