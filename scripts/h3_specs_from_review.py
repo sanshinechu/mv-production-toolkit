@@ -134,6 +134,9 @@ def main():
     ap.add_argument("--prologue", type=float, default=None,
                     help="片頭前導秒數（歌曲從成片第幾秒開始）；沒給就讀分鏡表旁的 audio_cues.json，再沒有就 0")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--partial", action="store_true",
+                    help="只有部分鏡頭走 H3（其他鏡沿用既有素材，例：2026-12-12《路底下的河》）：不檢查「分鏡表有、H3 沒有」；"
+                         "其餘檢查照舊，唱歌鏡的歌曲起點仍用整張分鏡表累加")
     a = ap.parse_args()
 
     text = load_h3(a.session)
@@ -195,8 +198,10 @@ def main():
     if len(styles) > 1:
         errs.append(f"style 全片要逐字相同，現在有 {len(styles)} 種")
     missing, extra = sorted(set(sb) - set(specs)), sorted(set(specs) - set(sb))
-    if missing:
-        errs.append(f"分鏡表有、H3 分鏡沒有：{missing}")
+    if missing and a.partial:
+        print(f"ℹ️ --partial：分鏡表另有 {len(missing)} 鏡不走 H3（沿用既有素材），不檢查")
+    elif missing:
+        errs.append(f"分鏡表有、H3 分鏡沒有：{missing}（新舊素材混用的 MV 加 --partial）")
     if extra:
         errs.append(f"H3 分鏡有、分鏡表沒有：{extra}")
 
